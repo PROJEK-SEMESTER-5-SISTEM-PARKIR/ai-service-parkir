@@ -147,22 +147,37 @@ def read_variants(varian, fast=False):
         mode = (None,)
         baca = _baca_easyocr
 
-    hasil = []
+    tugas = []
     for nama, img in varian:
         if engine == "tesseract" and len(img.shape) == 3:
             img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-
         for psm in mode:
-            teks, conf = baca(img, psm)
-            teks = re.sub(r"[^A-Z0-9]", "", teks.upper()) if teks else ""
-            if not teks:
-                continue
-            label = f"{nama}/psm{psm}" if psm is not None else nama
-            hasil.append({
-                "text": teks,
-                "confidence": float(conf),
-                "variant": label,
-                "engine": engine,
-            })
+            tugas.append((nama, img, psm))
+
+    def _jalankan(t):
+        nama, img, psm = t
+        teks, conf = baca(img, psm)
+        teks = re.sub(r"[^A-Z0-9]", "", teks.upper()) if teks else ""
+        return nama, psm, teks, conf
+
+    if engine == "tesseract" and len(tugas) > 1:
+        # Tiap panggilan Tesseract = proses terpisah, jadi aman dijalankan paralel (urutan tetap).
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(8, len(tugas))) as ex:
+            baris = list(ex.map(_jalankan, tugas))
+    else:
+        baris = [_jalankan(t) for t in tugas]
+
+    hasil = []
+    for nama, psm, teks, conf in baris:
+        if not teks:
+            continue
+        label = f"{nama}/psm{psm}" if psm is not None else nama
+        hasil.append({
+            "text": teks,
+            "confidence": float(conf),
+            "variant": label,
+            "engine": engine,
+        })
 
     return hasil

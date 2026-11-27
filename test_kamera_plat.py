@@ -110,7 +110,16 @@ class OCRThread:
                     self._busy  = True
             if frame is not None:
                 dbg   = {}
-                hasil = read_plate(frame, dbg, fast=True)
+                try:
+                    hasil = read_plate(frame, dbg, fast=True)
+                except Exception:
+                    import traceback
+                    print("[ERROR] read_plate gagal:")
+                    traceback.print_exc()
+                    dbg   = {}
+                    hasil = {"success": False, "plate_text": None, "plate_confidence": None,
+                             "plate_valid": False, "plate_candidates": [], "box": None,
+                             "message": "error"}
 
                 # Auto-debug ke disk saja
                 if (hasil.get("plate_text")

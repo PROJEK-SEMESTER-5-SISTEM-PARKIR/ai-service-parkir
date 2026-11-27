@@ -128,7 +128,7 @@ from app.config import MEMBER_MAP, YOLO_ACCEPT_CONF
 from app.vision import yolo_recognizer
 from app.vision.plate_reader import read_plate, save_debug
 
-DEBUG_DIR = Path("data/debug")
+DEBUG_DIR = _ROOT / "data" / "debug"   # path absolut ke folder proyek, bukan relatif terhadap folder tempat program dijalankan
 
 
 # ─── Laravel API Client ─────────────────────────────────────────────────────
@@ -392,11 +392,13 @@ class ScanWorker:
                 res["plat_valid"] = plate_res.get("plate_valid", False)
                 res["plat_box"] = plate_res.get("box")
 
-                if res["plat_valid"] and res["plat_conf"] >= 0.35 and dbg:
-                    nama_dbg = time.strftime("akses_%H%M%S")
+                # Simpan gambar tiap langkah untuk SETIAP bacaan plat (valid atau tidak),
+                # teks bacaan ada di nama folder, supaya salah baca (mis. N -> K) bisa dianalisis.
+                if dbg:
+                    nama_dbg = time.strftime("akses_%H%M%S") + "_" + res["plat_text"]
                     save_debug(dbg, DEBUG_DIR / nama_dbg)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[PLAT] {e}")
 
         # Hitung durasi latensi AI (dalam milidetik)
         res["latensi_ai_ms"] = round((time.time() - t_mulai_ai) * 1000, 2)
@@ -607,7 +609,7 @@ def main():
     target_gate = args.gate
     waktu_mulai_proses = 0.0
     waktu_mulai_hasil = 0.0
-    DURASI_MAKS_PROSES = 9.0   # Batas waktu pencarian wajah & plat (detik)
+    DURASI_MAKS_PROSES = 15.0  # Batas waktu pencarian wajah & plat (detik); keputusan dikirim begitu 1 scan kuat tersedia
     DURASI_TAMPIL_HASIL = 5.0  # Durasi tampil banner hasil sebelum kembali siaga
 
     # Syarat member diakui: nama yang sama harus muncul di >= 60% frame wajah
@@ -698,8 +700,10 @@ def main():
                         print(f"[SIAGA] {target_gate} kembali siaga untuk kendaraan berikutnya.\n")
 
             # ── C. Pemindaian Wajah & Plat Secara Berkala ─────────────────────
-            interval_scan = SCAN_INTERVAL if state_sistem == "MEMPROSES" else SCAN_INTERVAL_SIAGA
-            if sekarang - last_scan_send >= interval_scan and not worker.is_busy():
+            # Scan AI hanya saat MEMPROSES: saat SIAGA hasilnya tidak dipakai dan hanya memakan CPU,
+            # bahkan bisa membuat scan pertama setelah trigger menunggu scan lama selesai.
+            interval_scan = SCAN_INTERVAL
+            if state_sistem == "MEMPROSES" and sekarang - last_scan_send >= interval_scan and not worker.is_busy():
                 worker.kirim_frame(frame)
                 last_scan_send = sekarang
 
@@ -741,12 +745,12 @@ def main():
                 if history_plat:
                     c = Counter(history_plat)
                     dom_plat, count_plat = c.most_common(1)[0]
-                    if count_plat >= 2:
+                    if count_plat >= 2 or (scan_terakhir and scan_terakhir.get("plat_conf", 0) >= 0.8):
                         plat_siap = True
                         final_plat = dom_plat
 
                 # 2. Wajah terdeteksi minimal 2 frame
-                wajah_siap = len(history_wajah) >= 2
+                wajah_siap = len(history_wajah) >= 1
                 final_mid = None
                 final_dist = None
                 if history_wajah:
@@ -755,7 +759,7 @@ def main():
                         kandidat, jumlah = Counter(mids).most_common(1)[0]
                         # Member diakui hanya kalau konsisten di >= RASIO_VOTE_WAJAH frame.
                         # Tanpa kelas unknown, satu frame yang kebetulan cocok tidak boleh meloloskan orang.
-                        if jumlah >= 2 and jumlah / len(history_wajah) >= RASIO_VOTE_WAJAH:
+                        if jumlah >= 1 and jumlah / len(history_wajah) >= RASIO_VOTE_WAJAH:
                             final_mid = kandidat
                     dists = [d for m, d in history_wajah if d is not None]
                     if dists:

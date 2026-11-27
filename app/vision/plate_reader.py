@@ -7,7 +7,7 @@ import cv2
 
 from app.config import DEBUG_DIR, PLATE_EARLY_STOP, PLATE_LENGTH, PLATE_TEST_DIR
 from app.intelligence import plate_rules
-from app.vision import plate_detector, plate_ocr, plate_preprocess
+from app.vision import plate_char_ocr, plate_detector, plate_ocr, plate_preprocess
 
 # Plat nomor Indonesia minimal 5 karakter. Baris masa berlaku (mis. "10 28") hanya 4 karakter
 # dan kadang terbaca seolah plat valid (mis. "I02B"), jadi bacaan sependek itu dibuang.
@@ -46,18 +46,41 @@ def read_plate(img, debug=None, fast=False):
 
     semua = []
     for i, k in enumerate(lokasi):
-        varian = plate_preprocess.prepare_variants(k["crop"], debug if i == 0 else None, fast=fast)
-        hasil_k = []
-        for r in plate_ocr.read_variants(varian, fast=fast):
-            # Kembalikan koordinat box ke resolusi asli
-            bx, by, bw, bh = k["box"]
-            if scale != 1.0:
-                bx = int(bx / scale); by = int(by / scale)
-                bw = int(bw / scale); bh = int(bh / scale)
-            r["box"] = [bx, by, bw, bh]
-            hasil_k.append(r)
+        dbg = debug if i == 0 else None
 
-        evaluasi_k = [e for e in plate_rules.evaluasi(hasil_k) if len(e["text"]) >= MIN_KARAKTER_PLAT]
+        # Kembalikan koordinat box ke resolusi asli
+        bx, by, bw, bh = k["box"]
+        if scale != 1.0:
+            bx = int(bx / scale); by = int(by / scale)
+            bw = int(bw / scale); bh = int(bh / scale)
+        box_asli = [bx, by, bw, bh]
+
+        # Tahapan plat_pcv.ipynb: resize -> denoise -> CLAHE -> biner -> segmentasi -> OCR per karakter
+        pcv = plate_preprocess.tahap_pcv(k["crop"], dbg)
+        teks_pcv, conf_pcv = plate_char_ocr.baca_per_karakter(pcv["plat"], pcv["segmen"], cepat=fast)
+        if dbg is not None:
+            ocr_img = dbg["12_segmentasi"].copy()
+            label = teks_pcv or "(tidak terbaca)"
+            fs = max(0.8, ocr_img.shape[0] / 120.0)
+            cv2.putText(ocr_img, label, (8, int(30 * fs)), cv2.FONT_HERSHEY_SIMPLEX,
+                        fs, (0, 0, 255), 2, cv2.LINE_AA)
+            dbg["13_ocr"] = ocr_img
+
+        hasil_k = []
+        if teks_pcv:
+            hasil_k.append({"text": teks_pcv, "confidence": conf_pcv,
+                            "variant": "per-karakter", "box": box_asli})
+        evaluasi_pcv = [e for e in plate_rules.evaluasi(hasil_k) if len(e["text"]) >= MIN_KARAKTER_PLAT]
+
+        if evaluasi_pcv and evaluasi_pcv[0]["valid"]:
+            evaluasi_k = evaluasi_pcv
+        else:
+            # Cadangan: baca satu baris dari banyak varian gambar (tanpa menulis gambar debug)
+            varian = plate_preprocess.prepare_variants(k["crop"], None, fast=fast)
+            for r in plate_ocr.read_variants(varian, fast=fast):
+                r["box"] = box_asli
+                hasil_k.append(r)
+            evaluasi_k = [e for e in plate_rules.evaluasi(hasil_k) if len(e["text"]) >= MIN_KARAKTER_PLAT]
         semua.extend(evaluasi_k)
         if evaluasi_k and evaluasi_k[0]["valid"] and evaluasi_k[0]["confidence"] >= PLATE_EARLY_STOP:
             break

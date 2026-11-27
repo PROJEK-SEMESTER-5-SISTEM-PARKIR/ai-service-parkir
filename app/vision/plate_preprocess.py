@@ -156,6 +156,38 @@ def _varian_segmentasi(seg, debug):
     return hasil
 
 
+PLATE_PCV_TINGGI = 160   # tinggi plat (px) setelah resize, sama seperti plat_pcv.ipynb
+
+
+def tahap_pcv(plate_bgr, debug=None):
+    """Tahapan seperti plat_pcv.ipynb setelah crop:
+    resize -> denoise -> CLAHE -> biner -> segmentasi karakter.
+
+    Return dict: plat (gray hasil resize, dipakai segmentasi & OCR per karakter),
+    final (CLAHE), biner, segmen (terang, boxes, mask).
+    Debug diisi: 08_resize, 09_denoise, 10_clahe, 11_biner, 12_segmentasi.
+    """
+    from app.vision import plate_char_ocr
+
+    gray0 = plate_bgr if plate_bgr.ndim == 2 else cv2.cvtColor(plate_bgr, cv2.COLOR_BGR2GRAY)
+    skala = max(1.0, PLATE_PCV_TINGGI / float(gray0.shape[0]))
+    plat = cv2.resize(gray0, None, fx=skala, fy=skala, interpolation=cv2.INTER_CUBIC)
+    denoise = cv2.bilateralFilter(plat, 9, 75, 75)
+    final = _clahe.apply(denoise)
+    _, biner = cv2.threshold(final, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+
+    # segmentasi pada gambar crop+resize (sebelum denoise/CLAHE) agar sudut huruf tetap utuh
+    terang, boxes, mask = plate_char_ocr.kutub_teks(plat)
+    seg = cv2.cvtColor(plat, cv2.COLOR_GRAY2BGR)
+    for (bx, by, bw, bh) in boxes:
+        cv2.rectangle(seg, (bx, by), (bx + bw, by + bh), (0, 255, 0), 2)
+
+    if debug is not None:
+        debug.update({"08_resize": plat, "09_denoise": denoise, "10_clahe": final,
+                      "11_biner": biner, "12_segmentasi": seg})
+    return {"plat": plat, "final": final, "biner": biner, "segmen": (terang, boxes, mask)}
+
+
 def prepare_variants(plate_bgr, debug=None, fast=False):
     """Return list (nama, citra) untuk OCR.
 
