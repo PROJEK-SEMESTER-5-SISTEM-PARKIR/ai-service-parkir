@@ -16,9 +16,9 @@ YOLO_ACCEPT_CONF = 0.90    # ambang diterima sebagai member. Ganti dengan hasil 
 # Kunci HARUS persis sama dengan nama kelas di model (cek: YOLO('models/best.pt').names)
 MEMBER_MAP = {
     "Achmad-Ramadhani": 4,          # <-- GANTI angka dengan member_id asli di database
-    "Dimas-Dwi-Nugroho": 3,
+    "Dimas-Dwi-Nugroho": 8,
     "Dimas-Febrian-Firjatullah": 2,
-    "Firdo-Al-Farobbi": 1,
+    "Firdo-Al-Farobbi": 6,
     "Rintan-Nur-Wardani": 5,
 }
 

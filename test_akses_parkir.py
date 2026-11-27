@@ -1,4 +1,4 @@
-"""
+""" 
 Verifikasi Akses Parkir Terpadu (Kamera AI + ESP32 IoT Pintu Masuk & Keluar).
 
 Pengenalan wajah: YOLO (best.pt)  -- menggantikan LBPH.
@@ -707,13 +707,11 @@ def main():
             if hasil_scan:
                 scan_terakhir = hasil_scan
 
-            # Jika sedang SIAGA dan kamera melihat plat valid atau wajah member (auto-trigger kamera)
-            if state_sistem == "SIAGA":
-                if (sekarang - waktu_mulai_hasil >= 3.0) and scan_terakhir:
-                    if scan_terakhir.get("plat_valid") or scan_terakhir.get("wajah_cocok"):
-                        nama_pintu = "PINTU KELUAR" if "keluar" in target_gate else "PINTU MASUK"
-                        print(f"\n[DETEKSI KAMERA] {nama_pintu}: Objek terdeteksi di kamera! Memulai pencocokan...")
-                        mulai_proses(sekarang)
+            # ── CATATAN: Auto-trigger dari kamera DINONAKTIFKAN ──────────────
+            # Verifikasi hanya dimulai ketika sensor ESP32 mengirim trigger ke Laravel
+            # (via POST /api/parking/trigger). Kamera hanya akan aktif scan wajah & plat
+            # setelah trigger diterima dari gate yang benar (gate_masuk atau gate_keluar).
+            # Ini memastikan gate yang benar terbuka ketika pemilik menyetujui akses.
 
             # ── D. Logika Siklus State Machine ───────────────────────────────
             sisa_waktu = 0.0
