@@ -9,7 +9,7 @@ DATA_DIR = BASE_DIR / "data"
 YOLO_MODEL_PATH = DATA_DIR / "models" / "best.pt"
 
 YOLO_MIN_CONF = 0.25       # ambang deteksi kotak (di bawah ini diabaikan)
-YOLO_ACCEPT_CONF = 0.90    # ambang diterima sebagai member. Ganti dengan hasil kalibrasi:
+YOLO_ACCEPT_CONF = 0.80    # ambang diterima sebagai member. Ganti dengan hasil kalibrasi:
                            # naikkan kalau orang asing masih lolos, turunkan kalau member sering ditolak
 
 # Nama kelas di model YOLO -> member_id di database Laravel.
